@@ -1,0 +1,43 @@
+name: Build Kernel (Mi A2 Lite - Daisy)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Clone Kernel Source
+        run: |
+          git clone --depth=1 -b daisy-p-oss https://github.com/MiCode/Xiaomi_Kernel_OpenSource.git kernel
+          cd kernel
+          git rev-parse --short HEAD
+
+      - name: Install Dependencies
+        run: |
+          sudo apt update
+          sudo apt install bc bison flex build-essential zip curl git clang libssl-dev libncurses5-dev -y
+
+      - name: Download Clang Toolchain
+        run: |
+          git clone https://github.com/kdrag0n/proton-clang.git --depth=1 clang
+
+      - name: Build Kernel
+        run: |
+          cd kernel
+          export PATH=$PWD/../clang/bin:$PATH
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export KBUILD_COMPILER_STRING=$($PWD/../clang/bin/clang --version | head -n 1)
+          mkdir out
+          make O=out ARCH=arm64 daisy_defconfig
+          make -j$(nproc --all) O=out ARCH=arm64 CC=clang
+          ls -l out/arch/arm64/boot/
+
+      - name: Upload Output
+        uses: actions/upload-artifact@v4
+        with:
+          name: daisy-kernel
+          path: kernel/out/arch/arm64/boot/CTRL + O → Enter → CTRL + X
+
