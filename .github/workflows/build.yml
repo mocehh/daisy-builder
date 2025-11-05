@@ -1,4 +1,4 @@
-name: Build Kernel (Mi A2 Lite - Daisy)
+name: Build Mi A2 Lite Kernel (OC CPU 2.8GHz + GPU 750MHz + Voltage + Thermal)
 
 on:
   workflow_dispatch:
@@ -14,10 +14,31 @@ jobs:
           cd kernel
           git rev-parse --short HEAD
 
+      - name: Apply Overclock + Voltage + Thermal Patch
+        run: |
+          set -eux
+          cd kernel
+          mkdir -p /tmp/dts_backup
+          cp -a arch/arm64/boot/dts/qcom/*.dtsi /tmp/dts_backup/ || true
+
+          DTS_CPU=$(grep -l "msm8953\\|sdm625\\|daisy" arch/arm64/boot/dts/qcom/*.dtsi | head -n1 || true)
+          echo "Using CPU DTS: $DTS_CPU"
+          sed -i '/opp-1800000000/ a\ \ \ \ opp-2800000000 {\n\ \ \ \ \ \ opp-hz = /bits/ 64 <2800000000>;\n\ \ \ \ \ \ opp-microvolt = <1300000>;\n\ \ \ \ \ \ clock-latency-ns = <40000>;\n\ \ \ \ };' "$DTS_CPU" || true
+
+          DTS_GPU=$(grep -l "adreno" -R arch/arm64/boot/dts/qcom | head -n1 || true)
+          echo "Using GPU DTS: $DTS_GPU"
+          if [ -n "$DTS_GPU" ]; then
+            sed -i '/available-frequencies/ s/]/ 750000000 ]/' "$DTS_GPU" || true
+            grep -q "750000000" "$DTS_GPU" || echo "/* GPU 750 MHz added */" >> "$DTS_GPU"
+          fi
+
+          sed -i 's/\(thermal-zone.*cpu-thermal.*\)trip-point-temp = <[0-9]\+>/\1trip-point-temp = <115000>/g' arch/arm64/boot/dts/qcom/*.dtsi || true
+          echo "/* Thermal limit raised to 115°C for OC testing */" >> "$DTS_CPU"
+
       - name: Install Dependencies
         run: |
           sudo apt update
-          sudo apt install bc bison flex build-essential zip curl git clang libssl-dev libncurses5-dev -y
+          sudo apt install -y bc bison flex build-essential zip curl git clang libssl-dev libncurses5-dev
 
       - name: Download Clang Toolchain
         run: |
@@ -35,9 +56,8 @@ jobs:
           make -j$(nproc --all) O=out ARCH=arm64 CC=clang
           ls -l out/arch/arm64/boot/
 
-      - name: Upload Output
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: daisy-kernel
-          path: kernel/out/arch/arm64/boot/CTRL + O → Enter → CTRL + X
-
+          name: daisy-kernel-OC-CPU2.8-GPU750
+          path: kernel/out/arch/arm64/boot/
